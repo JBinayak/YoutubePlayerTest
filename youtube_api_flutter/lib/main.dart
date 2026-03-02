@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:html_unescape/html_unescape.dart';
 
 void main() {
   runApp(const MyApp());
@@ -7,116 +10,117 @@ void main() {
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      debugShowCheckedModeBanner: false,
+      home: KeyWordPage(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class KeyWordPage extends StatefulWidget {
+  const KeyWordPage({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<KeyWordPage> createState() => _KeyWordPageState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _KeyWordPageState extends State<KeyWordPage> {
+  static const String apiKey = "Your Key Here";
+  final unescape = HtmlUnescape();
+  final TextEditingController keywordCtrl = TextEditingController();
+  String? videoTitle;
+  String? videoUrl;
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
+  @override
+  void dispose() {
+    keywordCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<Map<String, String>?> fetchFirstVideo(String keyword) async {
+    final uri = Uri.https(
+      'www.googleapis.com',
+      '/youtube/v3/search',
+      {
+        'part': 'snippet',
+        'q': keyword,
+        'type': 'video',
+        'maxResults': '1',
+        'videoEmbeddable': 'true',
+        'key': apiKey,
+      },
+    );
+
+    final res = await http.get(uri);
+
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    final items = (data['items'] as List).cast<Map<String, dynamic>>();
+
+    final firstItem = items[0];
+
+    final videoId = firstItem['id']['videoId'] as String;
+    final title = firstItem['snippet']['title'] as String;
+
+    final videoUrl = "https://www.youtube.com/watch?v=$videoId";
+
+    return {
+      'videoId': videoId,
+      'title': title,
+      'url': videoUrl,
+    };
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
     return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
+        appBar: AppBar(
+          title: const Text("Youtube Player"),
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
-      ),
-    );
+        body: Padding(
+          padding: EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: keywordCtrl,
+                decoration: InputDecoration(
+                  labelText: "Keywords",
+                  hintText: "e.g. lo-fi beats",
+                ),
+              ),
+              SizedBox(height: 10,),
+              ElevatedButton(
+                onPressed: () async {
+                  final keyword = keywordCtrl.text.trim();
+
+                  if (keyword.isEmpty) { return; }
+
+                  final result = await fetchFirstVideo(keyword);
+
+                  if (result == null) {
+                    setState(() {
+                      videoTitle = null;
+                      videoUrl = null;
+                    });
+                    return;
+                  }
+
+                  setState(() {
+                    videoTitle = unescape.convert(result['title'] ?? '');
+                    videoUrl = result['url'];
+                  });
+                },
+                child: Text("Search"),
+              ),
+              SizedBox(height: 10,), 
+              if (videoTitle != null) Text("Title: $videoTitle"),
+              SizedBox(height: 10,), 
+              if (videoUrl != null) Text("Link: $videoUrl"),
+            ],
+          ) 
+        ),
+      );
   }
 }
